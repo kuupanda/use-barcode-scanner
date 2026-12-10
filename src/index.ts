@@ -1,3 +1,4 @@
+export { ZBarSymbolType } from "@undecaf/zbar-wasm";
 export {
 	createScanSession,
 	type RegisterDetectionResult,
@@ -8,7 +9,7 @@ export {
 } from "./scan-session";
 export {
 	type BarcodeCameraStatus,
-	DEFAULT_READERS,
+	DEFAULT_FORMATS,
 	DEFAULT_SCAN_AREA,
 	type ScanArea,
 	type UseBarcodeCameraOptions,

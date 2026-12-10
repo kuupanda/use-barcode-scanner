@@ -48,6 +48,9 @@ export const DEFAULT_READERS: (QuaggaJSReaderConfig | QuaggaJSCodeReader)[] = [
 	"ean_reader",
 ];
 
+// Width Quagga scales each frame to before decoding; its default (800) misses small codes.
+const DECODE_SIZE = 1200;
+
 export type UseBarcodeCameraOptions = {
 	enabled: boolean;
 	onScan: (code: string) => void;
@@ -147,7 +150,13 @@ export function useBarcodeCamera({
 				inputStream: {
 					type: "LiveStream",
 					target: containerRef.current,
-					constraints: { facingMode: "environment" },
+					// Quagga's default 640x480 stream leaves too few pixels per bar for small EAN-13s.
+					constraints: {
+						facingMode: "environment",
+						width: { min: 640, ideal: 1280 },
+						height: { min: 480, ideal: 720 },
+					},
+					size: DECODE_SIZE,
 					// Restricts what Quagga will actually decode — several barcodes
 					// visible at once (e.g. a sheet of labels) must not all trigger a
 					// scan, only one centered in this band. Quagga can draw this area
@@ -157,6 +166,7 @@ export function useBarcodeCamera({
 					area: { left, right, top, bottom },
 				},
 				decoder: { readers },
+				locator: { patchSize: "large", halfSample: true },
 			},
 			(err) => {
 				if (cancelled) {

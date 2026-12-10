@@ -3,7 +3,7 @@
 React hooks for scanning barcodes from two common inputs:
 
 - **`useBarcodeScanner`** — a HID keyboard-wedge scanner (USB/Bluetooth). These scanners type the code as fast keystrokes ending in Enter; this hook tells that apart from a human typing.
-- **`useBarcodeCamera`** — a phone/tablet camera, decoded with [Quagga2](https://github.com/ericblade/quagga2), restricted to a centered region of interest so multiple visible barcodes don't all trigger a scan.
+- **`useBarcodeCamera`** — a phone/tablet camera, decoded with [zbar](https://github.com/mchehab/zbar) compiled to WebAssembly (via [@undecaf/zbar-wasm](https://github.com/undecaf/zbar-wasm)), restricted to a centered region of interest so multiple visible barcodes don't all trigger a scan.
 
 Both report scans through the same `onScan(code: string)` callback, so the rest of your app (looking up a product, adding a cart line, whatever) doesn't need to know which input produced the code.
 
@@ -11,17 +11,19 @@ Both report scans through the same `onScan(code: string)` callback, so the rest 
 
 Camera scanning is built on a small, framework-agnostic dedupe engine (`createScanSession` / `registerDetection` / `registerMiss`) that solves the actual hard problem: telling a genuine repeat scan (the same product scanned three times in a row) apart from decoder noise (a barcode misread for one frame, or briefly unreadable due to autofocus/motion blur) — without a fixed cooldown that would either block real repeats or let noise through. It's exported directly if you want to drive a decoder of your own.
 
+## Migrating from 0.1.x
+
+`useBarcodeCamera` now decodes with zbar instead of Quagga2: `@ericblade/quagga2` is no longer a peer dependency, `readers` is replaced by `formats`, and `DEFAULT_READERS` by `DEFAULT_FORMATS`. Everything else (`onScan`, `scanArea`, the dedupe options, the returned `containerRef` / `status` / `scanArea`) is unchanged.
+
 ## Install
 
 ```bash
 npm install use-barcode-scanner
 ```
 
-`react` is a required peer dependency. `@ericblade/quagga2` is an optional peer dependency — only install it if you use `useBarcodeCamera`:
+`react` is the only peer dependency. The zbar decoder and its WebAssembly binary are bundled in, so there is nothing else to install and no `.wasm` asset to configure. The camera hook needs `WebAssembly` support and, if you set a Content-Security-Policy, `'wasm-unsafe-eval'` in `script-src`.
 
-```bash
-npm install @ericblade/quagga2
-```
+**License note:** this package is MIT, but the bundled zbar library is [LGPL-2.1-or-later](https://github.com/mchehab/zbar/blob/master/LICENSE.md). Check that this works for you before shipping it in a closed-source product.
 
 ## `useBarcodeScanner` — keyboard-wedge scanner
 
@@ -71,11 +73,11 @@ function Viewfinder() {
 
 `status` is one of `"idle" | "starting" | "running" | "permission-denied" | "no-camera" | "error"` — render your own messaging around it.
 
-Decoding is restricted to a centered band (`DEFAULT_SCAN_AREA`, also exported) covering 80% of the width and 25% of the height — a band, not a square, because an EAN-13 needs its full width in frame to decode. Draw your own visible frame over `containerRef` at those same coordinates if you want to show it to the user (color, border, whatever — this package draws no UI); Quagga's own border-draw isn't used here since it requires `locate: false`, which trades away the locating step this hook relies on for robust decoding.
+Decoding is restricted to a centered band (`DEFAULT_SCAN_AREA`, also exported) covering 80% of the width and 25% of the height — a band, not a square, because an EAN-13 needs its full width in frame to decode. Draw your own visible frame over `containerRef` at those same coordinates if you want to show it to the user (color, border, whatever — this package draws no UI). The region is computed in the video frame the user actually sees (the video is shown with `object-fit: cover`), so a frame drawn at those coordinates lines up with what is decoded.
 
-By default only EAN-13 is read (`DEFAULT_READERS`) — the format this hook has actually been tuned and tested against, on real devices, across many rounds of fixes (see `scan-session.ts`'s dedupe tuning). Pass `readers` to read others; it's forwarded to Quagga as-is (any format string or reader config Quagga itself accepts works here), and it *replaces* the default rather than adding to it — include `"ean_reader"` yourself if you want it alongside another format.
+By default only EAN-13 is read (`DEFAULT_FORMATS`) — the format this hook has actually been tuned and tested against, on real devices, across many rounds of fixes (see `scan-session.ts`'s dedupe tuning). Pass `formats` (zbar symbol types, re-exported as `ZBarSymbolType`) to read others; it *replaces* the default rather than adding to it — include `ZBarSymbolType.ZBAR_EAN13` yourself if you want it alongside another format.
 
-**Other formats are supported, not validated.** Nothing in this hook or in the dedupe engine assumes EAN-13 specifically — `registerDetection`/`registerMiss` treat the code as an opaque string, and the scan-area geometry applies to any 1D barcode. But the noise patterns a decoder produces (misread frequency, how long a code stays readable while held steady) can differ by format, and the defaults above were tuned watching EAN-13 on real hardware. If you enable another reader, treat `dedupeWindowMs` / `missingGraceMs` / `codeChangeConfirmMs` as a starting point to re-validate against your own real-device testing, not a guarantee.
+**Other formats are supported, not validated.** Nothing in this hook or in the dedupe engine assumes EAN-13 specifically — `registerDetection`/`registerMiss` treat the code as an opaque string, and the scan-area geometry applies to any 1D barcode. But the noise patterns a decoder produces (misread frequency, how long a code stays readable while held steady) can differ by format, and the defaults above were tuned watching EAN-13 on real hardware. If you enable another format, treat `dedupeWindowMs` / `missingGraceMs` / `codeChangeConfirmMs` as a starting point to re-validate against your own real-device testing, not a guarantee.
 
 Every knob that affects behavior is configurable:
 
@@ -87,8 +89,11 @@ useBarcodeCamera({
 	// Merged over DEFAULT_SCAN_AREA — pass only the sides you want to change.
 	scanArea: { top: "30%", bottom: "30%" }, // a taller band, e.g. for Code 128
 
-	// Replaces DEFAULT_READERS (["ean_reader"]) entirely.
-	readers: ["ean_reader", "code_128_reader"],
+	// Replaces DEFAULT_FORMATS ([ZBarSymbolType.ZBAR_EAN13]) entirely.
+	formats: [ZBarSymbolType.ZBAR_EAN13, ZBarSymbolType.ZBAR_CODE128],
+
+	// Minimum time between decodes, 0 (default) decodes every frame. Raise it to use less CPU.
+	decodeIntervalMs: 0,
 
 	// scan-session tuning (see below) — all optional, shown here with their defaults.
 	dedupeWindowMs: 8000,

@@ -1,6 +1,6 @@
 {
 	"name": "use-barcode-scanner",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "React hooks for barcode scanning: a HID keyboard-wedge scanner and a camera decoder (zbar, WebAssembly), sharing a dedupe engine that filters decoder noise without losing genuine repeat scans.",
 	"license": "MIT",
 	"repository": {

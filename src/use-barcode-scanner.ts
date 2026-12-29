@@ -95,9 +95,10 @@ export function useBarcodeScanner({
 				return;
 			}
 
-			const now = Date.now();
-			const elapsed = now - lastKeyTimeRef.current;
-			lastKeyTimeRef.current = now;
+			// When the key was pressed, not when a busy page got to handle it.
+			const pressedAt = e.timeStamp;
+			const elapsed = pressedAt - lastKeyTimeRef.current;
+			lastKeyTimeRef.current = pressedAt;
 
 			cancelIdleFlush();
 
